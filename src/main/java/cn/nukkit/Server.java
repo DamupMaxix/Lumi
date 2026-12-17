@@ -689,6 +689,9 @@ public class Server {
         try {
             this.isRunning.compareAndSet(true, false);
             this.hasStopped = true;
+            if (this.levelTickExecutor != null) {
+                this.levelTickExecutor.shutdownNow();
+            }
 
             ServerStopEvent serverStopEvent = new ServerStopEvent();
             serverStopEvent.call();
@@ -992,45 +995,103 @@ public class Server {
         int baseTickRate = this.settings.performance().baseTickRate();
 
         // Do level ticks
-        for (Level level : this.levelArray) {
-            if (level.isBeingConverted || (level.getTickRate() > baseTickRate && --level.tickRateCounter > 0)) {
-                continue;
+        Level[] levels = this.levelArray;
+        if (this.settings.performance().parallelLevelTicking() && levels.length > 1) {
+            this.tickLevelsParallel(levels, currentTick, baseTickRate);
+        } else {
+            for (Level level : levels) {
+                this.tickLevel(level, currentTick, baseTickRate);
             }
+        }
+    }
 
+    private volatile java.util.concurrent.ExecutorService levelTickExecutor;
+
+    private java.util.concurrent.ExecutorService getLevelTickExecutor(int worlds) {
+        java.util.concurrent.ExecutorService ex = this.levelTickExecutor;
+        if (ex == null) {
+            synchronized (this) {
+                ex = this.levelTickExecutor;
+                if (ex == null) {
+                    int configured = this.settings.performance().parallelLevelThreads();
+                    int threads = Math.max(1, configured > 0 ? configured : worlds);
+                    java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
+                    this.levelTickExecutor = ex = java.util.concurrent.Executors.newFixedThreadPool(threads, r -> {
+                        Thread t = new Thread(r, "Level Tick Worker #" + n.incrementAndGet());
+                        t.setDaemon(true);
+                        return t;
+                    });
+                }
+            }
+        }
+        return ex;
+    }
+
+    /**
+     * Ticks every world on its own worker thread and waits for all of them (barrier),
+     * so the rest of the main tick still sees a consistent state.
+     */
+    private void tickLevelsParallel(Level[] levels, int currentTick, int baseTickRate) {
+        java.util.concurrent.ExecutorService ex = this.getLevelTickExecutor(levels.length);
+        java.util.List<java.util.concurrent.Future<?>> futures = new ArrayList<>(levels.length - 1);
+        // The first world runs on the main thread, the rest on workers.
+        for (int i = 1; i < levels.length; i++) {
+            final Level level = levels[i];
+            futures.add(ex.submit(() -> this.tickLevel(level, currentTick, baseTickRate)));
+        }
+        this.tickLevel(levels[0], currentTick, baseTickRate);
+        for (java.util.concurrent.Future<?> f : futures) {
             try {
-                long levelTime = System.currentTimeMillis();
-                level.providerLock.readLock().lock();
-                if (level.getProvider() == null) {//世界在其他线程上卸载
-                    continue;
+                f.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (java.util.concurrent.ExecutionException e) {
+                log.error("Parallel level tick failed", e.getCause());
+            }
+        }
+    }
+
+    private void tickLevel(Level level, int currentTick, int baseTickRate) {
+        if (level.isBeingConverted || (level.getTickRate() > baseTickRate && --level.tickRateCounter > 0)) {
+            return;
+        }
+
+        try {
+            long levelTime = System.currentTimeMillis();
+            level.providerLock.readLock().lock();
+            try {
+                if (level.getProvider() == null) { // world was unloaded on another thread
+                    return;
                 }
                 level.doTick(currentTick);
-                int tickMs = (int) (System.currentTimeMillis() - levelTime);
-                level.tickRateTime = tickMs;
-
-                if (this.settings.performance().autoTickRate()) {
-                    if (tickMs < 50 && level.getTickRate() > baseTickRate) {
-                        int r;
-                        level.setTickRate(r = level.getTickRate() - 1);
-                        if (r > baseTickRate) {
-                            level.tickRateCounter = level.getTickRate();
-                        }
-                        this.getLogger().debug("Raising level \"" + level.getName() + "\" tick rate to " + level.getTickRate() + " ticks");
-                    } else if (tickMs >= 50) {
-                        if (level.getTickRate() == baseTickRate) {
-                            level.setTickRate(Math.max(baseTickRate + 1, Math.min(this.settings.performance().autoTickRateLimit(), tickMs / 50)));
-                            this.getLogger().debug("Level \"" + level.getName() + "\" took " + tickMs + "ms, setting tick rate to " + level.getTickRate() + " ticks");
-                        } else if ((tickMs / level.getTickRate()) >= 50 && level.getTickRate() < this.settings.performance().autoTickRateLimit()) {
-                            level.setTickRate(level.getTickRate() + 1);
-                            this.getLogger().debug("Level \"" + level.getName() + "\" took " + tickMs + "ms, setting tick rate to " + level.getTickRate() + " ticks");
-                        }
-                        level.tickRateCounter = level.getTickRate();
-                    }
-                }
-            } catch (Exception e) {
-                log.error(this.baseLang.translateString("nukkit.level.tickError", new String[]{level.getFolderName(), Utils.getExceptionMessage(e)}));
             } finally {
                 level.providerLock.readLock().unlock();
             }
+            int tickMs = (int) (System.currentTimeMillis() - levelTime);
+            level.tickRateTime = tickMs;
+
+            if (this.settings.performance().autoTickRate()) {
+                if (tickMs < 50 && level.getTickRate() > baseTickRate) {
+                    int r;
+                    level.setTickRate(r = level.getTickRate() - 1);
+                    if (r > baseTickRate) {
+                        level.tickRateCounter = level.getTickRate();
+                    }
+                    this.getLogger().debug("Raising level \"" + level.getName() + "\" tick rate to " + level.getTickRate() + " ticks");
+                } else if (tickMs >= 50) {
+                    if (level.getTickRate() == baseTickRate) {
+                        level.setTickRate(Math.max(baseTickRate + 1, Math.min(this.settings.performance().autoTickRateLimit(), tickMs / 50)));
+                        this.getLogger().debug("Level \"" + level.getName() + "\" took " + tickMs + "ms, setting tick rate to " + level.getTickRate() + " ticks");
+                    } else if ((tickMs / level.getTickRate()) >= 50 && level.getTickRate() < this.settings.performance().autoTickRateLimit()) {
+                        level.setTickRate(level.getTickRate() + 1);
+                        this.getLogger().debug("Level \"" + level.getName() + "\" took " + tickMs + "ms, setting tick rate to " + level.getTickRate() + " ticks");
+                    }
+                    level.tickRateCounter = level.getTickRate();
+                }
+            }
+        } catch (Exception e) {
+            log.error(this.baseLang.translateString("nukkit.level.tickError", new String[]{level.getFolderName(), Utils.getExceptionMessage(e)}));
         }
     }
 

@@ -1,33 +1,51 @@
 <h1 align="center">
     ✨ Lumi-MOT
 </h1>
-<p align="center">High-performance extensible Minecraft Bedrock server software</p>
+<p align="center">Форк Lumi: серверное ядро Minecraft Bedrock на Java с упором на производительность</p>
 
-## Introduction
-Lumi is a server software which was made to introduce modern Minecraft new features and different improvements. Hard-forked from [Nukkit-MOT](https://github.com/MemoriesOfTime/Nukkit-MOT/).  
+## О проекте
+Lumi-MOT это форк [Lumi](https://github.com/KoshakMineDev/Lumi), который в свою очередь является жёстким форком [Nukkit-MOT](https://github.com/MemoriesOfTime/Nukkit-MOT/). Цель форка: ускорить ядро под нагрузкой и сделать его удобнее для авторов плагинов. Проект молодой, всё, что ещё не сделано, честно помечено ниже.
 
-### What's new in Lumi?
-1. Support for 1.20.0 – 1.26.60 version (you can set the minimum protocol in the config)
-2. More vanilla features
-3. Custom Blocks support
-4. Custom Enchantments support
-5. Better AntiXray system
-6. Better API (effects, food, projectiles and etc.)
-7. Mixin support (changing any method) through [Ignite](https://github.com/KoshakMineDEV/ignite-lumi)
-8. Mobs support (with [MobPluginLumi](https://github.com/LuminiaDev/MobPluginLumi)), with WIP internal support for them
+### Чем мы отличаемся от Lumi
+| Что | Статус |
+|---|---|
+| Параллельный тик миров: Overworld, Nether и End обрабатываются в отдельных потоках с барьером в конце тика. Включается в `settings.yml`: `performance.parallel-level-ticking: true` | Есть, экспериментально, выключено по умолчанию |
+| Автоматические релизы: каждый пуш в `stable` собирает jar и публикует его в Releases | Есть |
+| Документация и гайд по плагинам на русском | Есть |
+| Асинхронные чанки: пул загрузки и генерации, приоритет по близости игроков | В плане |
+| Новый API событий на лямбдах и горячая перезагрузка плагинов | В плане |
+| Оптимизация сетевого стека | В плане |
+| Ванильный AI мобов | В плане |
+| Региональная многопоточность внутри одного мира | В плане, самый сложный этап |
 
-### How to install?
-1. Install java 21 or higher (recommended is Azul Zulu 21)
-2. Download the .jar file from [Lumi-MOT Releases](https://github.com/DamupMaxix/Lumi/releases)
-3. Write a command to run: `java -jar Lumi-MOT-1.1.0.jar`
+Замеров прироста производительности пока нет. Параллельный тик помогает только когда нагрузка распределена по нескольким мирам. Цифры появятся в README после первых тестов.
 
-### Plugin Development
-To develop your own plugin we recommend to check this [template](https://github.com/LuminiaDev/ExamplePlugin)
+### Что унаследовано от Lumi
+1. Поддержка версий клиента 1.20.0 – 1.26.60 (минимальный протокол задаётся в конфиге)
+2. Больше ванильных возможностей
+3. Кастомные блоки
+4. Кастомные зачарования
+5. Улучшенная система AntiXray
+6. Расширенный API (эффекты, еда, снаряды и т.д.)
+7. Поддержка Mixin (изменение любого метода) через [Ignite](https://github.com/KoshakMineDEV/ignite-lumi)
+8. Мобы через [MobPluginLumi](https://github.com/LuminiaDev/MobPluginLumi), встроенная поддержка в разработке
 
-### Need support?
-Go to our **[Discord Server](https://discord.gg/HkTnrkUySJ)**!
+### Как установить
+1. Установите Java 21 или новее (рекомендуется Azul Zulu 21)
+2. Скачайте jar-файл из [Releases](https://github.com/DamupMaxix/Lumi/releases)
+3. Запустите: `java -jar Lumi-MOT-1.1.0.jar`
+
+Файл «Latest Build» в Releases это свежая сборка из ветки, а файл без `SNAPSHOT` в названии это стабильный релиз.
+
+### Разработка плагинов
+Для старта подойдёт [шаблон плагина](https://github.com/LuminiaDev/ExamplePlugin). Плагины, написанные под Lumi или Nukkit, должны загружаться без изменений. Если вы включаете параллельный тик миров, делайте общие данные плагина потокобезопасными.
+
+### Нужна помощь?
+Создайте обращение в [Issues](https://github.com/DamupMaxix/Lumi/issues) нашего репозитория.
 
 ## Maven
+> Артефакты ниже публикует оригинальный проект Lumi. У Lumi-MOT пока нет собственного maven-репозитория, поэтому для разработки плагинов используется API Lumi 1.6.10 (он совместим).
+
 Adding repo:
 ```xml
 <repositories>
@@ -61,7 +79,7 @@ Adding dependency:
 compileOnly("com.koshakmine:Lumi:1.6.10-SNAPSHOT")
 ```
 
-## Credits
+## Благодарности и основа проекта
 [<img src="https://raw.githubusercontent.com/CloudburstMC/Nukkit/master/.github/images/logo.png" width="18"/>]() [Nukkit](https://github.com/CloudburstMC/Nukkit)  
 [<img src="https://github.com/AllayMC/Allay/raw/master/docs/assets/logo/allay-chan-40x.png" width="18"/>]() [AllayMC](https://github.com/AllayMC/Allay)  
 [<img src="https://avatars.githubusercontent.com/u/62042238?s=200&v=4" width="18"/>]() [Nukkit-MOT](https://github.com/MemoriesOfTime/Nukkit-MOT)  

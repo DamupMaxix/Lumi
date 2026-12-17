@@ -40,6 +40,11 @@ Lumi-MOT это форк [Lumi](https://github.com/KoshakMineDev/Lumi), кото
 ### Разработка плагинов
 Для старта подойдёт [шаблон плагина](https://github.com/LuminiaDev/ExamplePlugin). Плагины, написанные под Lumi или Nukkit, должны загружаться без изменений. Если вы включаете параллельный тик миров, делайте общие данные плагина потокобезопасными.
 
+### Документация
+- [ТЗ и дорожная карта](docs/ROADMAP.md)
+- [Гайд по написанию плагинов](docs/PLUGIN_GUIDE.md)
+- [Нагрузочный замер](tools/bench/README.md)
+
 ### Нужна помощь?
 Создайте обращение в [Issues](https://github.com/DamupMaxix/Lumi/issues) нашего репозитория.
 

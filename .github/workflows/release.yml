@@ -5,6 +5,10 @@ on:
   push:
     branches:
       - stable
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tools/**'
 
 jobs:
   build-and-release:

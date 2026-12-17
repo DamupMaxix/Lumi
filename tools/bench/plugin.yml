@@ -1,0 +1,6 @@
+name: LumiBench
+main: bench.BenchPlugin
+version: 1.0.0
+api: ["1.6.10"]
+load: POSTWORLD
+description: Нагрузочный замер времени тика (сущности во всех мирах)

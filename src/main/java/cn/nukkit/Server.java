@@ -1177,6 +1177,7 @@ public class Server {
 
         float tick = (float) Math.min(20, 1_000_000_000.0 / Math.max(1_000_000, (double) (nowNano - tickTimeNano)));
         float use  = (float) Math.min(1, (double) (nowNano - tickTimeNano) / 50_000_000.0);
+        this.lastTickNanos = nowNano - tickTimeNano;
 
         if (this.maxTick > tick) {
             this.maxTick = tick;
@@ -1191,6 +1192,15 @@ public class Server {
 
         System.arraycopy(this.useAverage, 1, this.useAverage, 0, this.useAverage.length - 1);
         this.useAverage[this.useAverage.length - 1] = use;
+    }
+
+    private volatile long lastTickNanos;
+
+    /**
+     * Duration of the last finished server tick in nanoseconds (work time only, without idle waiting).
+     */
+    public long getLastTickNanos() {
+        return this.lastTickNanos;
     }
 
     public long getNextTick() {

@@ -1,5 +1,5 @@
 <h1 align="center">
-    ✨ Lumi
+    ✨ Lumi-MOT
 </h1>
 <p align="center">High-performance extensible Minecraft Bedrock server software</p>
 
@@ -19,7 +19,7 @@ Lumi is a server software which was made to introduce modern Minecraft new featu
 ### How to install?
 1. Install java 21 or higher (recommended is Azul Zulu 21)
 2. Download the .jar file from [Lumi Downloads](https://dl.lumi.su)
-3. Write a command to run: `java -jar Lumi-1.6.10.jar`
+3. Write a command to run: `java -jar Lumi-MOT-1.6.10.jar`
 
 ### Plugin Development
 To develop your own plugin we recommend to check this [template](https://github.com/LuminiaDev/ExamplePlugin)

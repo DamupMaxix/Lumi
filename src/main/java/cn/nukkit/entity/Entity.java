@@ -2905,7 +2905,37 @@ public abstract class Entity extends Location implements Metadatable {
         return this.teleport(location, PlayerTeleportEvent.TeleportCause.PLUGIN);
     }
 
+    private volatile boolean crossLevelTeleportPending;
+
+    /**
+     * While worlds tick in parallel, moving between worlds is postponed to the main thread right after the barrier.
+     * Returns true if the teleport was postponed (or is already waiting).
+     */
+    protected final boolean deferCrossLevelTeleport(Location to, PlayerTeleportEvent.TeleportCause cause) {
+        if (to == null || this.level == null || to.getLevel() == null || to.getLevel() == this.level) {
+            return false;
+        }
+        if (this.crossLevelTeleportPending) {
+            return true;
+        }
+        Server server = this.level.getServer();
+        this.crossLevelTeleportPending = true;
+        boolean deferred = server.deferCrossLevel(this.level, to.getLevel(), () -> {
+            this.crossLevelTeleportPending = false;
+            if (!this.closed) {
+                this.teleport(to, cause);
+            }
+        });
+        if (!deferred) {
+            this.crossLevelTeleportPending = false;
+        }
+        return deferred;
+    }
+
     public boolean teleport(Location location, PlayerTeleportEvent.TeleportCause cause) {
+        if (this.deferCrossLevelTeleport(location, cause)) {
+            return true;
+        }
         Location from = this.getLocation();
         Location to = location;
         if (cause != null) {

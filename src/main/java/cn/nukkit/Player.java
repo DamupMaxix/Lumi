@@ -4518,6 +4518,9 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
         if (!this.isOnline()) {
             return false;
         }
+        if (this.deferCrossLevelTeleport(location, cause)) {
+            return true;
+        }
 
         Location from = this.getLocation();
         Location to = location;

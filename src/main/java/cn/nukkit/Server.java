@@ -1031,15 +1031,47 @@ public class Server {
      * Ticks every world on its own worker thread and waits for all of them (barrier),
      * so the rest of the main tick still sees a consistent state.
      */
+    private volatile boolean levelTickPhase;
+
+    /**
+     * True while worlds are being ticked on several threads. Code that touches more than one world
+     * (for example a dimension change) must not run directly in this phase.
+     */
+    public boolean isParallelLevelTickPhase() {
+        return this.levelTickPhase;
+    }
+
+    /**
+     * If worlds are ticking in parallel right now and {@code target} differs from {@code current},
+     * schedules {@code action} on the main thread (it runs right after the tick barrier) and returns true.
+     * Otherwise returns false and the caller should perform the action itself.
+     */
+    public boolean deferCrossLevel(Level current, Level target, Runnable action) {
+        if (!this.levelTickPhase || target == null || current == null || target == current) {
+            return false;
+        }
+        this.scheduler.scheduleTask(action);
+        return true;
+    }
+
     private void tickLevelsParallel(Level[] levels, int currentTick, int baseTickRate) {
         java.util.concurrent.ExecutorService ex = this.getLevelTickExecutor(levels.length);
         java.util.List<java.util.concurrent.Future<?>> futures = new ArrayList<>(levels.length - 1);
         // The first world runs on the main thread, the rest on workers.
-        for (int i = 1; i < levels.length; i++) {
-            final Level level = levels[i];
-            futures.add(ex.submit(() -> this.tickLevel(level, currentTick, baseTickRate)));
+        this.levelTickPhase = true;
+        try {
+            for (int i = 1; i < levels.length; i++) {
+                final Level level = levels[i];
+                futures.add(ex.submit(() -> this.tickLevel(level, currentTick, baseTickRate)));
+            }
+            this.tickLevel(levels[0], currentTick, baseTickRate);
+            this.awaitLevelTicks(futures);
+        } finally {
+            this.levelTickPhase = false;
         }
-        this.tickLevel(levels[0], currentTick, baseTickRate);
+    }
+
+    private void awaitLevelTicks(java.util.List<java.util.concurrent.Future<?>> futures) {
         for (java.util.concurrent.Future<?> f : futures) {
             try {
                 f.get();

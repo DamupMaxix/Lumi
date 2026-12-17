@@ -60,6 +60,19 @@ public class BenchPlugin extends PluginBase {
             }
             getLogger().info("BENCH spawned " + total + " entities in " + server.getLevels().size() + " levels");
 
+            final boolean stress = Boolean.getBoolean("bench.teleport");
+            if (stress) {
+                // Телепорт вызывается из события, то есть прямо внутри тика мира (в потоке этого мира)
+                server.getEventBus().subscribe(cn.nukkit.event.entity.EntityMotionEvent.class, ev -> {
+                    if (ThreadLocalRandom.current().nextInt(300) != 0) return;
+                    Entity e = ev.getEntity();
+                    List<Level> lv = new ArrayList<>(server.getLevels().values());
+                    Level to = lv.get(ThreadLocalRandom.current().nextInt(lv.size()));
+                    if (to == e.getLevel()) return;
+                    Position sp = to.getSpawnLocation();
+                    e.teleport(new cn.nukkit.level.Location(sp.x + ThreadLocalRandom.current().nextInt(-40, 40), sp.y + 1, sp.z + ThreadLocalRandom.current().nextInt(-40, 40), to));
+                }, 0, true);
+            }
             List<Long> samples = new ArrayList<>();
             final int[] n = {0};
             getServer().getScheduler().scheduleRepeatingTask(this, () -> {
@@ -74,7 +87,11 @@ public class BenchPlugin extends PluginBase {
                     double p95 = sorted.isEmpty() ? 0 : sorted.get((int) (sorted.size() * 0.95) - 1) / 1e6;
                     double max = sorted.isEmpty() ? 0 : sorted.get(sorted.size() - 1) / 1e6;
                     int alive = 0;
-                    for (Level l : server.getLevels().values()) alive += l.getEntities().length;
+                    java.util.Set<Long> ids = new java.util.HashSet<>();
+                    for (Level l : server.getLevels().values()) {
+                        for (Entity e : l.getEntities()) { alive++; ids.add(e.getId()); }
+                    }
+                    getLogger().info("BENCH entities total=" + alive + " unique=" + ids.size());
                     getLogger().info(String.format("BENCH RESULT mspt_avg=%.2f mspt_p95=%.2f mspt_max=%.2f entities_alive=%d samples=%d",
                             avg, p95, max, alive, sorted.size()));
                     server.shutdown();

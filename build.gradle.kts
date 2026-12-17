@@ -150,7 +150,7 @@ tasks {
     }
 
     shadowJar {
-        archiveBaseName.set("Lumi")
+        archiveBaseName.set("Lumi-MOT")
         archiveClassifier.set("")
         manifest {
             attributes(

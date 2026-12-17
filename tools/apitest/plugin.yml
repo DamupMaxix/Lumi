@@ -1,0 +1,6 @@
+name: LumiApiTest
+main: apitest.ApiTestPlugin
+version: 1.0.0
+api: ["1.6.10"]
+load: POSTWORLD
+description: Проверка нового API времени, эффектов и планировщика на живом сервере

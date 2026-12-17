@@ -122,6 +122,16 @@ public class ServerScheduler {
         return addTask(plugin, task, delay, 0, false);
     }
 
+    /** Runs the task in the main thread after a real-time delay (20 ticks = 1 second, rounded down to ticks). */
+    public TaskHandler scheduleDelayedTask(@NotNull Plugin plugin, @NotNull Runnable task, @NotNull java.time.Duration delay) {
+        return addTask(plugin, task, cn.nukkit.utils.Ticks.of(delay), 0, false);
+    }
+
+    /** Runs the task in the main thread repeatedly with a real-time period (at least 1 tick). */
+    public TaskHandler scheduleRepeatingTask(@NotNull Plugin plugin, @NotNull Runnable task, @NotNull java.time.Duration period) {
+        return addTask(plugin, task, 0, Math.max(1, cn.nukkit.utils.Ticks.of(period)), false);
+    }
+
     @Deprecated
     public TaskHandler scheduleDelayedTask(@NotNull Runnable task, int delay, boolean asynchronous) {
         return addTask(null, task, delay, 0, asynchronous);

@@ -1114,7 +1114,40 @@ public class Level implements ChunkManager, Metadatable {
 
     public void checkTime() {
         if (!this.stopTime && this.gameRules.getBoolean(GameRule.DO_DAYLIGHT_CYCLE)) {
-            this.time = (this.time + tickRate) % TIME_FULL;
+            this.timeCarry += this.tickRate * this.timeSpeed;
+            int step = (int) this.timeCarry;
+            if (step <= 0) {
+                return;
+            }
+            this.timeCarry -= step;
+            int old = this.time;
+            this.time = (this.time + step) % TIME_FULL;
+            this.onNaturalTimeFlow(TimeOfDay.normalize(old), TimeOfDay.normalize(this.time));
+        }
+    }
+
+    private void onNaturalTimeFlow(int from, int to) {
+        TimeOfDay.Phase oldPhase = TimeOfDay.phaseAt(from);
+        TimeOfDay.Phase newPhase = TimeOfDay.phaseAt(to);
+        if (oldPhase != newPhase) {
+            try {
+                new LevelDayPhaseChangeEvent(this, oldPhase, newPhase).call();
+            } catch (Exception e) {
+                this.server.getLogger().error("Error in LevelDayPhaseChangeEvent handler", e);
+            }
+        }
+        if (!this.timeTriggers.isEmpty()) {
+            for (TimeTrigger trigger : this.timeTriggers) {
+                if (trigger.isCancelled()) {
+                    this.timeTriggers.remove(trigger);
+                } else if (TimeTrigger.crossed(from, to, trigger.getTime())) {
+                    try {
+                        trigger.run();
+                    } catch (Exception e) {
+                        this.server.getLogger().error("Error in a time trigger of level " + this.getName(), e);
+                    }
+                }
+            }
         }
     }
 
@@ -4299,8 +4332,108 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     public void setTime(int time) {
-        this.time = time;
+        this.changeTime(time);
+    }
+
+    /**
+     * Sets the time through {@link LevelTimeChangeEvent}.
+     *
+     * @return false if a handler cancelled the change
+     */
+    private boolean changeTime(int newTime) {
+        LevelTimeChangeEvent event = new LevelTimeChangeEvent(this, this.time, newTime);
+        if (!event.call()) {
+            return false;
+        }
+        this.time = event.getNewTime();
         this.sendTime();
+        return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Time API for plugins (Lumi-MOT 1.2.2)
+    // ---------------------------------------------------------------------------------------------
+
+    private volatile double timeSpeed = 1.0;
+    private double timeCarry;
+    private final java.util.List<TimeTrigger> timeTriggers = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Sets the time to a named moment, for example {@code level.setTime(TimeOfDay.NOON)}. */
+    public boolean setTime(TimeOfDay moment) {
+        return this.changeTime(moment.ticks());
+    }
+
+    /**
+     * Moves the time forward (or back, if negative) and keeps it in 0..23999.
+     * Time triggers are not run, the change counts as a jump.
+     *
+     * @return false if a handler cancelled the change
+     */
+    public boolean addTime(int ticks) {
+        return this.changeTime(TimeOfDay.normalize(this.time + ticks));
+    }
+
+    /** Sets the time and stops it, like {@code stopTime()} after {@code setTime(at)}. */
+    public boolean freezeTime(int at) {
+        if (!this.changeTime(TimeOfDay.normalize(at))) {
+            return false;
+        }
+        this.stopTime();
+        return true;
+    }
+
+    public boolean isTimeStopped() {
+        return this.stopTime;
+    }
+
+    /** Current day phase: DAY, SUNSET, NIGHT or SUNRISE. */
+    public TimeOfDay.Phase getDayPhase() {
+        return TimeOfDay.phaseAt(this.time);
+    }
+
+    /** True in the DAY phase (time 0-11999). Based on the clock, unlike {@link #isDaytime()} which uses light. */
+    public boolean isDay() {
+        return this.getDayPhase() == TimeOfDay.Phase.DAY;
+    }
+
+    /** True in the NIGHT phase (time 13000-22999). */
+    public boolean isNight() {
+        return this.getDayPhase() == TimeOfDay.Phase.NIGHT;
+    }
+
+    /**
+     * Speed of the natural flow of time: 1.0 is normal, 0.5 twice as slow, 2.0 twice as fast, 0 no flow
+     * (without stopping the clock for clients, see {@link #stopTime()} for that).
+     *
+     * @throws IllegalArgumentException if the speed is negative, NaN, infinite or above 100
+     */
+    public void setTimeSpeed(double speed) {
+        if (Double.isNaN(speed) || Double.isInfinite(speed) || speed < 0 || speed > 100) {
+            throw new IllegalArgumentException("time speed must be in 0..100: " + speed);
+        }
+        this.timeSpeed = speed;
+        this.timeCarry = 0;
+    }
+
+    public double getTimeSpeed() {
+        return this.timeSpeed;
+    }
+
+    /**
+     * Runs a task every day when the natural flow of time passes {@code time} (0-23999).
+     * The task runs in the thread that ticks this world. Cancel it with {@link TimeTrigger#cancel()}.
+     */
+    public TimeTrigger onTime(int time, Runnable task) {
+        if (time < 0 || time >= TIME_FULL) {
+            throw new IllegalArgumentException("time must be in 0..23999: " + time);
+        }
+        TimeTrigger trigger = new TimeTrigger(time, java.util.Objects.requireNonNull(task, "task"));
+        this.timeTriggers.add(trigger);
+        return trigger;
+    }
+
+    public TimeTrigger onTime(TimeOfDay moment, Runnable task) {
+        return this.onTime(moment.ticks(), task);
     }
 
     public void stopTime() {

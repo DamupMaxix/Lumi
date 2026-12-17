@@ -1029,6 +1029,140 @@ public abstract class Entity extends Location implements Metadatable {
         }
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // Effect API for plugins (Lumi-MOT 1.2.2)
+    // ---------------------------------------------------------------------------------------------
+
+    private volatile boolean effectsPaused;
+
+    /**
+     * Adds an effect from its parts. Like {@link #addEffect(Effect)}: a weaker or shorter effect of the same type is ignored.
+     *
+     * @param ticks     duration in ticks (20 ticks = 1 second)
+     * @param amplifier 0 = level I
+     */
+    public void addEffect(EffectType type, int ticks, int amplifier) {
+        this.addEffect(Effect.builder(type).ticks(ticks).amplifier(amplifier).build());
+    }
+
+    /** Same as {@link #addEffect(EffectType, int, int)} with a real-time duration. */
+    public void addEffect(EffectType type, java.time.Duration duration, int amplifier) {
+        this.addEffect(type, cn.nukkit.utils.Ticks.of(duration), amplifier);
+    }
+
+    /**
+     * Sets an effect and always replaces an existing one of the same type, even a stronger or longer one
+     * (plain {@link #addEffect(Effect)} would ignore the weaker effect).
+     */
+    public void setEffect(Effect effect) {
+        this.addEffectInternal(effect, EntityEffectUpdateEvent.Cause.PLUGIN, true);
+    }
+
+    /**
+     * Remaining duration of an effect in ticks, 0 if the entity does not have it.
+     */
+    public int getEffectRemainingTicks(EffectType type) {
+        Effect effect = this.effects.get(type);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
+    /**
+     * Adds (or removes, if negative) ticks to the duration of an active effect.
+     * The duration never drops below 1 tick; use {@link #removeEffect(EffectType)} to remove it.
+     *
+     * @return false if the entity does not have the effect
+     */
+    public boolean extendEffect(EffectType type, int ticks) {
+        Effect effect = this.effects.get(type);
+        if (effect == null) {
+            return false;
+        }
+        long duration = Math.max(1L, (long) effect.getDuration() + ticks);
+        Effect updated = effect.clone().setDuration((int) Math.min(Integer.MAX_VALUE, duration));
+        this.setEffect(updated);
+        return this.effects.containsKey(type);
+    }
+
+    /** Removes every effect for which the filter returns true. Returns how many were removed. */
+    public int removeEffects(java.util.function.Predicate<Effect> filter) {
+        int removed = 0;
+        for (Effect effect : new ArrayList<>(this.effects.values())) {
+            if (filter.test(effect)) {
+                EffectType type = effect.getType();
+                this.removeEffect(type, EntityEffectUpdateEvent.Cause.PLUGIN);
+                if (!this.effects.containsKey(type)) {
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
+    /** Removes harmful effects (poison, weakness, ...). Returns how many were removed. */
+    public int removeBadEffects() {
+        return this.removeEffects(Effect::isBad);
+    }
+
+    /** Removes beneficial effects. Returns how many were removed. */
+    public int removeGoodEffects() {
+        return this.removeEffects(e -> !e.isBad());
+    }
+
+    public boolean hasBadEffect() {
+        for (Effect effect : this.effects.values()) {
+            if (effect.isBad()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Copies all effects of another entity onto this one (replacing same-type effects).
+     * Effects this entity cannot have are skipped.
+     *
+     * @return how many effects were copied
+     */
+    public int copyEffectsFrom(Entity other) {
+        int copied = 0;
+        for (Effect effect : other.effects.values()) {
+            this.setEffect(effect.clone());
+            if (this.effects.containsKey(effect.getType())) {
+                copied++;
+            }
+        }
+        return copied;
+    }
+
+    public boolean areEffectsPaused() {
+        return this.effectsPaused;
+    }
+
+    /**
+     * Pauses or resumes the countdown of all effect durations. Paused effects keep working on the server,
+     * their remaining time just stops decreasing. A player's client keeps counting down its own timer for
+     * display, so on resume the remaining time is sent to the client again.
+     */
+    public void setEffectsPaused(boolean paused) {
+        if (this.effectsPaused == paused) {
+            return;
+        }
+        this.effectsPaused = paused;
+        if (!paused && this instanceof Player player) {
+            for (Effect effect : this.effects.values()) {
+                if (effect.getId() == null) continue;
+                MobEffectPacket packet = new MobEffectPacket();
+                packet.eid = player.getId();
+                packet.effectId = effect.getId();
+                packet.amplifier = effect.getAmplifier();
+                packet.particles = effect.isVisible();
+                packet.duration = effect.getDuration();
+                packet.eventId = MobEffectPacket.EVENT_MODIFY;
+                player.dataPacket(packet);
+            }
+        }
+    }
+
     public Effect getEffect(EffectType type) {
         return effects.getOrDefault(type, null);
     }
@@ -1052,6 +1186,10 @@ public abstract class Entity extends Location implements Metadatable {
     }
 
     public void addEffect(Effect effect, EntityEffectUpdateEvent.Cause cause) {
+        this.addEffectInternal(effect, cause, false);
+    }
+
+    private void addEffectInternal(Effect effect, EntityEffectUpdateEvent.Cause cause, boolean force) {
         if (effect == null) {
             return;
         }
@@ -1073,7 +1211,7 @@ public abstract class Entity extends Location implements Metadatable {
             return;
         }
 
-        if (oldEffect != null && (
+        if (!force && oldEffect != null && (
                 Math.abs(effect.getAmplifier()) < Math.abs(oldEffect.getAmplifier()) ||
                         (Math.abs(effect.getAmplifier()) == Math.abs(oldEffect.getAmplifier()) &&
                                 effect.getDuration() < oldEffect.getDuration())
@@ -1834,7 +1972,9 @@ public abstract class Entity extends Location implements Metadatable {
                 if (effect.canTick()) {
                     effect.onApply(this, 1);
                 }
-                effect.setDuration(effect.getDuration() - tickDiff);
+                if (!this.effectsPaused) {
+                    effect.setDuration(effect.getDuration() - tickDiff);
+                }
 
                 if (effect.getDuration() <= 0) {
                     this.removeEffect(effect.getType(), EntityEffectUpdateEvent.Cause.EXPIRATION);

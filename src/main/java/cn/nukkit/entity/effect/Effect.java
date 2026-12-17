@@ -28,6 +28,11 @@ public abstract class Effect implements Cloneable {
         this.bad = bad;
     }
 
+    /** Starts a fluent {@link EffectBuilder}. */
+    public static EffectBuilder builder(EffectType type) {
+        return new EffectBuilder(type);
+    }
+
     public static Effect get(EffectType type) {
         return Registries.EFFECT.get(type);
     }

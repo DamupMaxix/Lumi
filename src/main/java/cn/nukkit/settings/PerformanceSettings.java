@@ -36,4 +36,12 @@ public class PerformanceSettings extends OkaeriConfig {
     @CustomKey("thread-watchdog-tick")
     @Comment("Number of ticks to trigger watchdog")
     private int threadWatchdogTick = 60000;
+
+    @CustomKey("parallel-level-ticking")
+    @Comment("EXPERIMENTAL: tick each world (level) in its own thread. A barrier at the end of the tick keeps the main loop in sync. Plugins that touch several worlds from events must be thread-safe.")
+    private boolean parallelLevelTicking = false;
+
+    @CustomKey("parallel-level-threads")
+    @Comment("Max threads for parallel level ticking, 0 = number of worlds")
+    private int parallelLevelThreads = 0;
 }

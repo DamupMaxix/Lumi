@@ -18,7 +18,7 @@ Lumi is a server software which was made to introduce modern Minecraft new featu
 
 ### How to install?
 1. Install java 21 or higher (recommended is Azul Zulu 21)
-2. Download the .jar file from [Lumi Downloads](https://dl.lumi.su)
+2. Download the .jar file from [Lumi-MOT Releases](https://github.com/DamupMaxix/Lumi/releases)
 3. Write a command to run: `java -jar Lumi-MOT-1.6.10.jar`
 
 ### Plugin Development

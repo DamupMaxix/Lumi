@@ -9,6 +9,7 @@ on:
       - '**.md'
       - 'docs/**'
       - 'tools/**'
+      - '.github/**'
 
 jobs:
   build-and-release:
@@ -61,21 +62,30 @@ jobs:
           find build/libs -name "*.jar" -exec cp {} artifacts/ \;
           echo "files=$(ls artifacts | paste -sd ',' -)" >> $GITHUB_OUTPUT
 
+      - name: Prepare release notes
+        run: |
+          VERSION="${{ steps.project_version.outputs.version }}"
+          {
+            echo "## Lumi-MOT ${VERSION}"
+            echo
+            # раздел этой версии из CHANGELOG.md
+            awk -v v="## ${VERSION}" '$0 ~ "^"v"( |$)" {p=1; next} p && /^## / {exit} p' CHANGELOG.md
+            echo
+            echo "---"
+            echo "Файл: \`Lumi-MOT-${VERSION}.jar\` (нужна Java 21 или новее). Запуск: \`java -jar Lumi-MOT-${VERSION}.jar\`"
+            echo
+            echo "Коммит: [\`${GITHUB_SHA}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
+            echo
+            echo "Полная история обновлений: [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/stable/CHANGELOG.md)"
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.project_version.outputs.version }}-${{ github.sha }}
           name: Release ${{ steps.project_version.outputs.version }}
-          body: |
-            **This is the stable version of Lumi-MOT.**
-
-            🔗 Commit: [`${{ github.sha }}`](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
-
-            ### Version
-            `${{ steps.project_version.outputs.version }}`
-
-            ### Artifacts
-            ${{ steps.find_artifacts.outputs.files }}
+          body_path: release-notes.md
           draft: false
           prerelease: false
           files: artifacts/*.jar
